@@ -6,7 +6,7 @@ custom logo. It is a static page (`index.html` + `styles.css` + `clock.js`)
 served by nginx, so it runs on a TV, a monitor or inside an iframe with
 nothing but a browser.
 
-![Studio Clock Preview](sample.jpg)
+![Studio Clock Preview](https://raw.githubusercontent.com/nt74/studio-clock/main/sample.jpg)
 
 ## How it works
 

@@ -43,3 +43,14 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Keep the Docker Hub page in sync with README.md. Needs a token with
+      # Read/Write/Delete scope (secrets.DOCKERHUB_TOKEN).
+      - name: Sync Docker Hub description
+        if: github.ref == 'refs/heads/main'
+        uses: peter-evans/dockerhub-description@v5
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: nikost74/studio-clock
+          short-description: A web-based LED studio clock replica for broadcasting environments.
