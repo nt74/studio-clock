@@ -1,0 +1,49 @@
+/* Custom LED-style font */
+@font-face {
+  font-family: dotmatrix;
+  font-display: fallback;
+  src: url(dotrice.regular.otf);
+}
+
+body {
+  background-color: black;
+  margin: 0;
+  overflow: hidden;
+  color: white;
+}
+
+svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  max-height: 100%;
+  font-family: dotmatrix, monospace, sans-serif;
+  font-size: 60pt;
+  fill: #f00; /* Red LED color */
+  text-anchor: middle;
+}
+
+svg .markers {
+  fill: none;
+  stroke: #f00;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: bevel;
+}
+
+svg .five {
+  stroke-dasharray: 0, 91.6297857297;
+}
+
+svg .second-dot {
+  fill: #f00;
+}
+
+svg .hours, svg .minutes {
+  letter-spacing: 0em;
+}
+
+svg .seconds {
+  font-size: 75%;
+}

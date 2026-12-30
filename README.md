@@ -1,80 +1,147 @@
 # Studio Clock
 
-A web-based replica of an LED studio clock designed for broadcasting environments. It displays the current time using the system clock (with potential for NTP/chronyd synchronization) and includes a custom logo. The clock features a smooth animation with a configurable update interval and an LED-style display using the Dotrice font.
-
-## Table of Contents
-- [About the Project](#about-the-project)
-- [Features](#features)
-- [Technologies Used](#technologies-used)
-- [Installation](#installation)
-- [Usage](#usage)
-- [Configuration](#configuration)
-- [License](#license)
-
-## About the Project
-The Studio Clock is a lightweight web application that mimics an LED studio clock used in TV or radio broadcasting. It displays the current time with hours, minutes, and seconds, styled with the Dotrice font for an LED-like appearance, and includes a custom logo for branding. The clock updates every 40ms for smooth animation and reloads every 10 minutes to prevent time drift. While currently using the system clock, it can be extended to synchronize with a local NTP or chronyd service.
+A web-based replica of an LED studio clock for broadcasting environments: a
+red LED-style time display using the Dotrice font, a 60-dot seconds ring and a
+custom logo. It is a static page (`index.html` + `styles.css` + `clock.js`)
+served by nginx, so it runs on a TV, a monitor or inside an iframe with
+nothing but a browser.
 
 ![Studio Clock Preview](sample.jpg)
 
-## Features
-- Real-time clock display with hours, minutes, and blinking seconds colon.
-- Custom logo display with a red LED-style filter.
-- LED-style text using the Dotrice font.
-- Smooth animation with 40ms update intervals.
-- Periodic page reload (every 10 minutes) to prevent time drift.
-- SVG-based rendering for scalable display.
-- Configurable update interval and logo.
+## How it works
 
-## Technologies Used
-- **HTML5**: Core structure of the application.
-- **CSS**: Styling with custom font and SVG effects.
-- **JavaScript**: Time display and animation logic.
-- **SVG**: Rendering the clock and logo.
-- **Dotrice Font**: LED-style text display.
+- **Time source:** the page reads `new Date()` in the **viewer's browser**, so
+  the displayed time is the client's system time. The container does not fetch
+  or synchronize time (no NTP client, no server-side clock).
+- **Frame-accurate loop (PAL 625/50):** 25 frames/s (50 interlaced fields/s),
+  40 ms per frame, 20 ms per field. Each tick schedules itself to the next
+  40 ms boundary of the UTC epoch (`Date.now() % 40`), not a fixed 40 ms after
+  the previous callback, so timer jitter never accumulates. Because 1000 ms is
+  exactly 25 frames, every second flip lands on a frame boundary. The page
+  reloads every 10 minutes as a backstop.
+- **Seconds ring:** 60 SVG dots are generated at runtime; position 0 is the
+  dual-function 60/0 dot, lit at second 0 and completing the full circle at
+  second 59, matching real studio clocks.
+- **Static only:** no backend, no database, no runtime configuration.
 
-## Installation
-1. **Clone the Repository**:
-   ```bash
-   git clone https://github.com/nt74/studio-clock.git
-   cd studio-clock
-   ```
+## Container image
 
-2. **Set Up a Local Server**:
-   - Use a local web server to serve the files (recommended for proper font and image loading):
-     ```bash
-     python -m http.server 8000
-     ```
-   - Alternatively, open `index.html` directly in a browser, but some features (e.g., font loading) may not work correctly.
+Published on Docker Hub as [`nikost74/studio-clock`](https://hub.docker.com/r/nikost74/studio-clock).
 
-3. **Optional NTP/Chronyd Integration**:
-   - The current version uses the system clock (`Date`). To sync with an NTP or chronyd service, integrate an NTP library (e.g., `ntp-client`) and update the JavaScript in `index.html` (see [Configuration](#configuration)).
+- Base: `alpine:3.25` + `nginx` 1.30 (no nginx modules: no njs, xslt, image-filter
+  or geoip).
+- Runs as **uid/gid 101** (non-root), listens on **port 8080** only, never on 80.
+- Works with a **read-only root filesystem**: pid file and all temp paths are
+  under `/tmp`; mount an `emptyDir` or `tmpfs` at `/tmp`.
+- `curl` is not installed. The image is rebuilt and pushed by GitHub Actions on
+  every push to `main`, on `v*` tags, and monthly to pick up Alpine patches.
 
-## Usage
-1. Open the application in a web browser:
-   - Navigate to `http://localhost:8000` (or your server’s address).
-2. The clock will display the current system time with hours, minutes, and seconds, styled in an LED-like format.
-3. The logo (`logo.png`) will appear above the time with a red filter.
-4. The colon between hours and minutes blinks at 1Hz for visual effect.
-5. The page reloads every 10 minutes to ensure time accuracy.
+### Run locally
+
+```bash
+docker run --rm -p 8080:8080 nikost74/studio-clock:latest
+```
+
+Then open `http://localhost:8080`.
+
+### Tags
+
+- `v6`, `v7`, ... - immutable release tags, pin these.
+- `latest` - most recent build from `main`.
+
+Rebuilding can also be triggered by hand on the repository's Actions tab
+(`workflow_dispatch`).
+
+### Build and push from your own machine
+
+```bash
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t nikost74/studio-clock:v6 -t nikost74/studio-clock:latest --push .
+```
+
+The GitHub Actions workflow uses two repository secrets:
+`DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a Docker Hub access token with
+Read & Write permission).
 
 ## Configuration
-- **Update Interval**: Modify the `UPDATE_INTERVAL` constant in `index.html` to change the clock update frequency (default: 40ms for 25fps):
-  ```javascript
-  const UPDATE_INTERVAL = 40; // Update every 40ms
-  ```
-- **Reload Interval**: Adjust the `RELOAD_INTERVAL` constant to change how often the page reloads to prevent drift (default: 10 minutes):
-  ```javascript
-  const RELOAD_INTERVAL = 600000; // Reload every 10 minutes
-  ```
-- **Logo**: Replace `logo.png` with your custom logo image. Ensure it fits the dimensions (100x50 pixels) specified in the SVG:
-  ```html
-  <image class="logo" x="150" y="90" width="100" height="50" href="logo.png"/>
-  ```
-- **NTP Integration**: To sync with an NTP server, add an NTP library and modify the `updateClock` function in `index.html`. Example placeholder:
-  ```javascript
-  const ntpServer = 'pool.ntp.org';
-  // Add NTP client logic here
-  ```
+
+Frontend files: `index.html` (markup only), `styles.css` (all CSS, no
+inline styles) and `clock.js` (all JavaScript, loaded with `defer`, no inline
+script). The CSP is therefore plain `default-src 'self'`. Rebuild the image
+after editing any of them.
+
+- **Frame rate:** `FPS` in `clock.js` (default 25, PAL 625/50; set 50 for
+  50p) sets the frame interval. 25 fps = 40 ms/frame, 50 fields/s interlaced.
+- **Reload interval:** `RELOAD_INTERVAL` in `clock.js` (default 600000 ms = 10
+  minutes).
+- **Logo:** replace `logo.png`. The SVG places it at `x=150 y=90` with
+  `width=100 height=50`; the logo is drawn as-is.
+- **Colors:** the LED red is `#f00` in `styles.css` (`fill`, `stroke`).
+
+## Deploying on Aurora (Knative)
+
+The image is built for Aurora's restricted pod security: no root, no
+privileged ports, no capabilities, no writes outside `/tmp`.
+
+```yaml
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: studioclock
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/min-scale: "1"
+    spec:
+      containers:
+        - image: docker.io/nikost74/studio-clock:v6
+          ports:
+            - containerPort: 8080
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 101
+            runAsGroup: 101
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+```
+
+`/healthz` returns `200 ok` without logging. `X-Frame-Options` is not sent on
+purpose so the clock can be embedded in an iframe; a reverse proxy or ingress
+can add it back if a deployment does not want that.
+
+Cross-origin use is allowed explicitly: responses carry
+`Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, HEAD,
+OPTIONS` and `Cross-Origin-Resource-Policy: cross-origin`, and `OPTIONS`
+preflights get `204` instead of nginx's default `405`. That covers the three
+cases that matter: an iframe on another portal, a dashboard polling `/healthz`
+with `fetch()`, and another page loading `dotrice.regular.otf` (fonts are
+CORS-checked). Nothing served is authenticated or stateful, so `*` is safe; a
+deployment that wants an origin allowlist should set it at the edge and add
+`Vary: Origin`.
+
 ## License
-- **Project License**: Distributed under the BSD 2-Clause License. See `LICENSE` for more information.
-- **Font License**: The Dotrice font (`Dotrice-Regular.otf`) is licensed under the SIL Open Font License, Version 1.1. Copyright (c) 2010, Paul Flo Williams (paul@frixxon.co.uk), with Reserved Font Name Dotrice. See [openfontlicense.org](https://openfontlicense.org) for the full license text.
+
+- **Code:** BSD 2-Clause, see `LICENSE`.
+- **Font:** Dotrice by Paul Flo Williams, SIL Open Font License 1.1, see
+  `OFL.txt`. `dotrice.regular.otf` is the unmodified font file.
